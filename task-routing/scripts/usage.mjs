@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, readFile } from 'node:fs/promises';
+import { access, open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -10,6 +10,7 @@ const windows = ['fiveHour', 'weekly'];
 const cacheSource = '~/.claude/state/claude-usage.json';
 const claudeSource = 'claude /usage';
 const codexSource = 'codex app-server';
+const sessionSource = '~/.codex/sessions';
 
 function unknown(source, reason) {
   return { usedPercent: null, resetsAt: null, measuredAt: null, source, reason };
@@ -155,6 +156,56 @@ export function parseCodexUsage(response, now) {
   return normalizeUsage({ gpt: { fiveHour, weekly } }, now).gpt;
 }
 
+// Codex의 실행 제한 안에서는 app-server가 뜨지 않는다. 그때는 Codex가 작업 기록에 남긴 한도 숫자만 찾아 쓴다.
+export async function readCodexSessions(root, now, maxAge) {
+  const cutoff = (now - maxAge) * 1000;
+  const files = [];
+  const names = (await readdir(root, { recursive: true })).filter(name => name.endsWith('.jsonl'));
+  for (const name of names.sort().slice(-200)) {
+    const path = join(root, name);
+    const { mtimeMs, size } = await stat(path);
+    if (mtimeMs >= cutoff) files.push({ path, mtimeMs, size });
+  }
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  let latest;
+  for (const { path, size } of files.slice(0, 8)) {
+    const length = Math.min(size, 1024 * 1024);
+    const buffer = Buffer.alloc(length);
+    const file = await open(path);
+    try {
+      await file.read(buffer, 0, length, size - length);
+    } finally {
+      await file.close();
+    }
+    for (const line of buffer.toString('utf8').split('\n').reverse()) {
+      if (!line.includes('"rate_limits"')) continue;
+      let record;
+      try {
+        record = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const limits = record.payload?.rate_limits;
+      const measuredAt = Date.parse(record.timestamp) / 1000;
+      if (record.payload?.type !== 'token_count' || limits?.limit_id !== 'codex' || !isTimestamp(measuredAt)) continue;
+      if (measuredAt <= now && now - measuredAt <= maxAge && !(latest?.measuredAt >= measuredAt)) latest = { limits, measuredAt };
+      break;
+    }
+  }
+  if (!latest) throw new Error('최근 작업 기록에 사용률이 없음');
+  const readWindow = minutes => {
+    const entry = [latest.limits.primary, latest.limits.secondary].find(value => value?.window_minutes === minutes);
+    return isPercent(entry?.used_percent) && isTimestamp(entry.resets_at)
+      ? measured(entry.used_percent, entry.resets_at, latest.measuredAt, sessionSource)
+      : unknown(sessionSource, '작업 기록의 사용률을 읽을 수 없음');
+  };
+  const weekly = readWindow(7 * 24 * 60);
+  const fiveHour = readWindow(5 * 60);
+  // 마지막 기록 뒤에 5시간 창이 초기화됐고 새 기록이 없으면, 이 PC에서는 아직 쓰지 않은 것으로 본다.
+  const reset = isTimestamp(fiveHour.resetsAt) && fiveHour.resetsAt <= now && weekly.resetsAt > now;
+  return { fiveHour: reset ? emptyFiveHour(latest.measuredAt, sessionSource) : fiveHour, weekly };
+}
+
 async function exists(path) {
   try {
     await access(path);
@@ -276,6 +327,7 @@ export function queryCodex({ signal, lookup = findCommand }) {
 export async function getUsage({
   config = loadConfig(), clock = nowSeconds, fresh = false, provider,
   claudeCache = join(homedir(), '.claude', 'state', 'claude-usage.json'),
+  codexSessions = join(homedir(), '.codex', 'sessions'),
   claudeQuery = queryClaude, codexQuery = queryCodex,
 } = {}) {
   const { rules } = config;
@@ -309,7 +361,17 @@ export async function getUsage({
     try {
       return parseCodexUsage(await codexQuery({ signal: timeLimit() }), clock());
     } catch (error) {
-      return unavailable(codexSource, error.message);
+      try {
+        const now = clock();
+        const recorded = await readCodexSessions(codexSessions, now, rules.cacheFallbackMinutes * minute);
+        // 새로 확인해야 할 때는 방금 남은 기록이거나, 기록 뒤에 창이 초기화된 경우만 쓴다.
+        if (fresh && !recorded.fiveHour.windowNotStarted && now - recorded.fiveHour.measuredAt > 2 * minute) {
+          throw new Error('작업 기록이 2분보다 오래됨');
+        }
+        return recorded;
+      } catch (fallback) {
+        return unavailable(codexSource, error.message + ' / ' + fallback.message);
+      }
     }
   }
   const [gpt, claude] = await Promise.all([

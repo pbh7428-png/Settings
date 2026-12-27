@@ -8,7 +8,7 @@ description: "구현·검토를 다른 에이전트에 맡기거나 어느 AI에
 에이전트는 일을 맡아 수행하는 별도 AI다. Claude가 주로 작업을 지휘하므로 그 몫을 남긴다. 사용자의 결정 등급과 승인 규칙이 우선한다.
 
 1. 구조 설계, 원인이 불분명한 버그, 되돌리기 어려운 변경은 `high`. 요구가 분명한 일반 기능은 `mid`. 정답이 분명한 단순 수정은 `low`. 애매하면 한 단계 높인다.
-2. 스킬 폴더에서 `node scripts/route.mjs --level mid --role implement --json`을 실행한다. 검토에는 `--role review --author gpt`처럼 구현을 맡은 쪽을 넣는다. 급하면 `--no-wait`를 붙인다. 사람에게 배정·이유를 한 줄로 알린다.
+2. 스킬 폴더에서 `node scripts/route.mjs --level mid --role implement --json`을 실행한다. 검토에는 `--role review --author gpt`처럼 구현을 맡은 쪽을 넣는다. 급하면 `--no-wait`를 붙인다. 사람에게 배정·이유를 한 줄로 알린다. Codex에서는 `~/.codex/rules/task-routing.rules`에 적힌 절대 경로를 그대로 써서 `route.mjs`와 `wait-ready.mjs`를 단독 명령으로 실행한다. `$HOME`이나 상대 경로를 쓰면 허용 규칙과 맞지 않아 직접 조회가 막히고 작업 기록의 값을 쓰게 된다.
 3. `start`면 맡기고, `wait`면 지정 시각에 시작하며, `ask`면 알려진 가장 빠른 초기화와 후보를 보여 주고 묻는다. 지시서에 목표, 고칠 범위, 완료 기준, 하지 말 것, 보고 형식을 적는다. 지휘자가 결과를 직접 확인한 뒤 검토도 같은 방식으로 배정한다.
 
 ## 실행

@@ -23,7 +23,7 @@ AI 코딩 도구(Claude Code)가 어떤 일은 먼저 물어보고, 어떤 일�
 
 본문의 `plan-review`는 [skills 저장소](https://github.com/pbh7428-png/skills)에 있는 계획 검토 스킬입니다. 쓰지 않는다면 그 문장은 빼도 됩니다.
 
-작업 배정 규칙까지 쓰려면 `task-routing` 폴더를 `~/.claude/skills/`(Claude Code)나 `~/.codex/skills/`(Codex)에 복사합니다. Node.js 24와 로그인한 `claude`·`codex` 명령이 필요하고, Windows에서 확인했습니다. Codex 전역 지침은 `~/.codex/AGENTS.md`에 붙여 넣습니다. 모델 표의 점수와 비용은 [Artificial Analysis](https://artificialanalysis.ai/) 공개 자료(2026-12-25 확인)이며, 자기 환경에 맞게 `models.json`을 고쳐 씁니다.
+작업 배정 규칙까지 쓰려면 `task-routing` 폴더를 `~/.claude/skills/`(Claude Code)나 `~/.codex/skills/`(Codex)에 복사합니다. Node.js 24와 로그인한 `claude`·`codex` 명령이 필요하고, Windows에서 확인했습니다. Codex 전역 지침은 `~/.codex/AGENTS.md`에 붙여 넣습니다. Codex가 사용량을 직접 조회하게 하려면 `task-routing/codex-rules.example`의 경로를 자기 것으로 바꿔 `~/.codex/rules/task-routing.rules`로 저장합니다. 이 규칙은 적힌 두 스크립트만 Codex 샌드박스(실행 제한) 밖에서 묻지 않고 실행하게 합니다. 모델 표의 점수와 비용은 [Artificial Analysis](https://artificialanalysis.ai/) 공개 자료(2026-12-25 확인)이며, 자기 환경에 맞게 `models.json`을 고쳐 씁니다.
 
 ---
 

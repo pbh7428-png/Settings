@@ -1,0 +1,8 @@
+# task-routing 스킬: 남은 사용량을 읽는 두 명령만 제한 밖에서 실행한다.
+prefix_rule(
+    pattern = ["node", ["C:/Users/사용자이름/.codex/skills/task-routing/scripts/route.mjs", "C:/Users/사용자이름/.codex/skills/task-routing/scripts/wait-ready.mjs"]],
+    decision = "allow",
+    justification = "GPT와 Claude의 남은 사용량 조회",
+    match = [["node", "C:/Users/사용자이름/.codex/skills/task-routing/scripts/route.mjs", "--level", "mid"]],
+    not_match = [["node", "C:/Users/사용자이름/.codex/skills/task-routing/scripts/usage.mjs"], ["node", "-e", "1"], ["node", "route.mjs"]],
+)

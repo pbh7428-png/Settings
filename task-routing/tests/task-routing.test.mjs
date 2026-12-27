@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readCodexSessions } from '../scripts/usage.mjs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,12 +12,14 @@ import { checkModels } from '../scripts/check-models.mjs';
 import { day, loadConfig, week } from '../scripts/common.mjs';
 import { route } from '../scripts/route.mjs';
 import {
-  findCommand, getUsage, parseClaudeReset, parseClaudeUsage, parseCodexUsage, queryClaude, queryCodex,
+  findCommand, getUsage as readUsage, parseClaudeReset, parseClaudeUsage, parseCodexUsage, queryClaude, queryCodex,
 } from '../scripts/usage.mjs';
 import { waitReady } from '../scripts/wait-ready.mjs';
 
 const config = loadConfig();
 const now = Date.parse('2026-12-27T09:00:00Z') / 1000;
+// 이 PC의 실제 작업 기록을 읽지 않도록 없는 폴더를 기본값으로 쓴다.
+const getUsage = options => readUsage({ codexSessions: join(folder, "없는 기록"), ...options });
 const exec = promisify(execFile);
 const workspace = fileURLToPath(new URL('../', import.meta.url));
 const folder = await mkdtemp(join(tmpdir(), '임시 시험 자료-'));
@@ -108,7 +111,7 @@ test('사용자가 제시한 실제 상황의 수치에서 GPT 대기', () => {
 
 test('기준표 30일 경계', () => {
   const limit = Date.parse(config.verifiedAt) / 1000 + 30 * day;
-  assert.equal(choose(null, null, { now: limit }).warnings.length, 0);
+  assert.equal(choose(null, null, { now: limit }).warnings.filter(text => text.includes('기준표')).length, 0);
   assert.match(choose(null, null, { now: limit + 1 }).warnings[0], /30일/);
 });
 
@@ -412,4 +415,48 @@ test('명령줄 출력, JSON, 종료 코드 0·2·3 및 WAIT_READY 마지막 줄
     assert.match(error.stdout.trim().split(/\r?\n/).at(-1), /^WAIT_READY 시작 안 함:/);
     return true;
   });
+});
+
+test('작업 기록에서 가장 최근 GPT 사용률을 읽고 오래된 값은 거부', async () => {
+  const root = join(folder, '가짜 기록');
+  mkdirSync(join(root, '2026'), { recursive: true });
+  const at = Date.now() / 1000;
+  const line = (seconds, used, id = 'codex') => JSON.stringify({ timestamp: new Date(seconds * 1000).toISOString(), payload: {
+    type: 'token_count', rate_limits: { limit_id: id,
+      primary: { used_percent: 30, window_minutes: 10080, resets_at: at + 90000 },
+      secondary: { used_percent: used, window_minutes: 300, resets_at: at + 900 } } } });
+  writeFileSync(join(root, '2026', 'a.jsonl'), [line(at - 600, 40), line(at - 300, 55), '깨진 "rate_limits" 줄'].join('\n'));
+  writeFileSync(join(root, '2026', 'b.jsonl'), [line(at - 900, 20), line(at - 10, 99, '다른 한도')].join('\n'));
+  const result = await readCodexSessions(root, at + 1, 3600);
+  assert.equal(result.fiveHour.usedPercent, 55);
+  assert.equal(result.weekly.usedPercent, 30);
+  await assert.rejects(readCodexSessions(root, at + 1, 60), /최근 작업 기록/);
+});
+
+test('한쪽 사용률을 모르면 비교하지 못했다고 경고', () => {
+  const usage = { gpt: { fiveHour: null, weekly: null }, claude: pair() };
+  const result = route({ level: 'mid', role: 'implement', usage, now, config: loadConfig() });
+  assert.equal(result.selected.provider, 'claude');
+  assert.match(result.warnings.join(), /GPT 사용률을 읽지 못해/);
+});
+
+test('직접 조회가 막히면 작업 기록을 쓰되, 새로 확인할 때는 방금 값이나 초기화된 창만 인정', async () => {
+  const root = join(folder, '가짜 기록 2');
+  mkdirSync(root, { recursive: true });
+  const at = Date.now() / 1000;
+  const check = (age, resetIn, fresh) => {
+    writeFileSync(join(root, 'a.jsonl'), JSON.stringify({ timestamp: new Date((at - age) * 1000).toISOString(), payload: {
+      type: 'token_count', rate_limits: { limit_id: 'codex',
+        primary: { used_percent: 95, window_minutes: 300, resets_at: at + resetIn },
+        secondary: { used_percent: 15, window_minutes: 10080, resets_at: at + 90000 } } } }));
+    return getUsage({ config, provider: 'gpt', fresh, clock: () => at + 1, codexSessions: root,
+      codexQuery: async () => { throw new Error('막힘'); } });
+  };
+  assert.equal((await check(600, 900, false)).gpt.fiveHour.usedPercent, 95);
+  assert.equal((await check(600, 900, true)).gpt.fiveHour.usedPercent, null);
+  assert.equal((await check(30, 900, true)).gpt.fiveHour.usedPercent, 95);
+  const reset = (await check(1500, -45, true)).gpt;
+  assert.equal(reset.fiveHour.usedPercent, 0);
+  assert.equal(reset.fiveHour.windowNotStarted, true);
+  assert.equal(reset.weekly.usedPercent, 15);
 });

@@ -79,6 +79,11 @@ export function route({ level, role, author, usage, noWait = false, now = nowSec
   if (modelDataIsOld(config.verifiedAt, now, rules.maxModelAgeDays)) {
     warnings.push('모델 기준표 확인일이 ' + rules.maxModelAgeDays + '일을 지났습니다. check-models를 실행하세요.');
   }
+  for (const provider of providers) {
+    if (status[provider].score === null || status[provider].fiveLeft === null) {
+      warnings.push(labels[provider] + ' 사용률을 읽지 못해 양쪽을 비교하지 못했습니다. 사용자에게 알리세요.');
+    }
+  }
   let pick;
   if (role === 'implement') {
     pick = pickImplementation(status, rules);
