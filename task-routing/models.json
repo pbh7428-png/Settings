@@ -1,0 +1,48 @@
+{
+  "verifiedAt": "2026-12-25",
+  "aaVersion": "5.1.1",
+  "aiValuePath": "",
+  "levels": {
+    "high": {
+      "gpt": { "model": "gpt-6.3-astra", "effort": "high", "codingScore": 64.1, "costUsd": 2.39 },
+      "claude": { "model": "claude-opus-5-6", "effort": "high", "agentModel": "opus", "codingScore": 67.7, "costUsd": 2.2 }
+    },
+    "mid": {
+      "gpt": { "model": "gpt-6.2-sol", "effort": "high", "codingScore": 58.1, "costUsd": 0.65 },
+      "claude": { "model": "claude-opus-5-6", "effort": "low", "agentModel": "opus", "codingScore": 64.6, "costUsd": 1.44 }
+    },
+    "low": {
+      "gpt": { "model": "gpt-6.1-terra", "effort": "high", "codingScore": 42.9, "costUsd": 0.31 },
+      "claude": { "model": "claude-sonnet-5-6", "effort": "low", "agentModel": "sonnet", "codingScore": 46, "costUsd": 0.56 }
+    }
+  },
+  "rules": {
+    "fiveHourNeeded": { "high": 40, "mid": 25, "low": 15 },
+    "fiveHourReserve": { "gpt": 0, "claude": 15 },
+    "weeklyNeeded": { "gpt": 5, "claude": 15 },
+    "weeklyReserve": { "gpt": 0, "claude": 10 },
+    "weeklyTimeFloor": 0.05,
+    "gptTieMargin": 10,
+    "waitScoreAdvantage": 25,
+    "maxResetWaitMinutes": 30,
+    "startDelaySeconds": 45,
+    "waitReadyMaxMinutes": 35,
+    "waitReadyRetryMinutes": 1,
+    "waitReadyRetries": 3,
+    "usageTimeoutSeconds": 20,
+    "cacheFreshMinutes": 10,
+    "cacheFallbackMinutes": 60,
+    "maxModelAgeDays": 30
+  },
+  "knownModels": {
+    "codex": [
+      "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-reserve", "gpt-6.1-terra",
+      "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol",
+      "gpt-5.6-terra", "gpt-5.6-luna", "codex-auto-review"
+    ],
+    "aiValue": [
+      "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna",
+      "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"
+    ]
+  }
+}
